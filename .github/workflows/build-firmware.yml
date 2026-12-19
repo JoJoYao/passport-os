@@ -40,6 +40,15 @@ jobs:
             -e IDF_CCACHE_ENABLE=1
           command: bash tools/validate.sh --firmware
 
+      - name: Prepare clearly named release images
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp build/verified-firmware/passport-os.bin build/verified-firmware/passport-os-zh-tw-app.bin
+          cp build/verified-firmware/FoloToy-AI-Passport-full.bin build/verified-firmware/passport-os-zh-tw-full.bin
+          (cd build/verified-firmware && sha256sum passport-os-zh-tw-app.bin passport-os-zh-tw-full.bin > SHA256SUMS.txt)
+          (cd build/verified-firmware && sha256sum -c SHA256SUMS.txt)
+
       - name: Set artifact name
         id: artifact_name
         run: echo "name=passport-${GITHUB_REF_NAME//\//-}" >> "$GITHUB_OUTPUT"
@@ -73,4 +82,7 @@ jobs:
             release/FoloToy-AI-Passport-full.bin.sha256
             release/passport-os.bin
             release/passport-os.bin.sha256
+            release/passport-os-zh-tw-app.bin
+            release/passport-os-zh-tw-full.bin
+            release/SHA256SUMS.txt
           fail_on_unmatched_files: true
