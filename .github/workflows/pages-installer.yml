@@ -1,0 +1,100 @@
+name: GitHub Pages installer
+
+on:
+  push:
+    branches:
+      - main
+      - zh-tw
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+# The workflow also runs for main so the build stays checked, but only the
+# zh-tw branch (including manual dispatch from zh-tw) or a tag whose name
+# contains zh-tw may publish Pages. A simplified-Chinese fork main therefore
+# cannot overwrite the Traditional Chinese installer. The single concurrency
+# group serializes runs; deploy eligibility is enforced again on the deploy
+# job below, rather than relying on run order.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-installer
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build firmware and same-origin installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Restore ccache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .ccache
+          key: pages-ccache-${{ github.sha }}
+          restore-keys: |
+            pages-ccache-
+            ci-ccache-
+
+      - name: Build and verify firmware (ESP-IDF 5.5.3 / esp32c3)
+        uses: espressif/esp-idf-ci-action@9d38657f3d789ca759b2b37aaf5ceffbc42c4f0d # v1
+        with:
+          esp_idf_version: v5.5.3
+          target: esp32c3
+          extra_docker_args: >-
+            -e CCACHE_DIR=/app/${{ github.repository }}/.ccache
+            -e IDF_CCACHE_ENABLE=1
+          command: bash tools/validate.sh --firmware
+
+      - name: Prepare Pages site with manifest and BIN files
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            version="${GITHUB_REF_NAME}"
+          else
+            version="$(python3 -c 'import re,pathlib; print(re.search(r"set\(PROJECT_VER \"([^\"]+)\"\)", pathlib.Path("CMakeLists.txt").read_text()).group(1))')+${GITHUB_SHA::7}"
+          fi
+          python3 tools/prepare_pages_installer.py \
+            --firmware-dir build/verified-firmware \
+            --output _site \
+            --version "$version"
+          test -s _site/index.html
+          test -s _site/manifest-app.json
+          test -s _site/manifest-full.json
+          test -s _site/passport-os-zh-tw-app.bin
+          test -s _site/passport-os-zh-tw-full.bin
+          (cd _site && sha256sum -c SHA256SUMS.txt)
+
+      - name: Upload GitHub Pages artifact
+        if: >-
+          github.ref == 'refs/heads/zh-tw' ||
+          (github.ref_type == 'tag' && contains(github.ref_name, 'zh-tw'))
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy GitHub Pages
+    if: >-
+      github.ref == 'refs/heads/zh-tw' ||
+      (github.ref_type == 'tag' && contains(github.ref_name, 'zh-tw'))
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
