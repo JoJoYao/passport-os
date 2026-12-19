@@ -32,7 +32,7 @@ namespace xiaozhi {
 void ui_set_volume(unsigned value){ui_volume=value;}
 void ui_refresh_theme(){++theme_refreshes;}
 }
-static home_profile_t mock_profile={"Mach","保持好奇","珠海","广东省珠海市","22.27","113.57","广东省","珠海","CN"};
+static home_profile_t mock_profile={"Mach","保持好奇","桃園市","桃園市","24.998","121.306","北部","桃園","TW"};
 extern "C" {
 void home_profile_get(home_profile_t *out){*out=mock_profile;}
 esp_err_t home_profile_set_text(const home_profile_t *in){
@@ -92,7 +92,7 @@ void clear(){armed={};}
 }
 static bool mock_qq_last=false;
 bool netease::qq_music_last_used(){return mock_qq_last;}
-bool radio_catalog_known_place(const char *name){return !strcmp(name,"北京")||!strcmp(name,"广东");}
+bool radio_catalog_known_place(const char *name){return !strcmp(name,"桃園")||!strcmp(name,"北部")||!strcmp(name,"馬祖");}
 namespace netease {
 static unsigned searches=0;
 static Result search_result=Result::Ok;
@@ -139,11 +139,11 @@ int main(){
     const char *toggle="self.application.set_enabled";
     auto disable=R"({"app":"sound_jump","enabled":false})";
     assert(invoke(toggle,disable).find("\"isError\":false")!=std::string::npos && disabled_mask);
-    assert(invoke("self.application.open",R"({"app":"sound_jump"})").find("已禁用")!=std::string::npos);
+    assert(invoke("self.application.open",R"({"app":"sound_jump"})").find("已停用")!=std::string::npos);
     for(auto invalid:{R"({"app":"sound_jump","enabled":"true"})", R"({"app":"sound_jump"})", R"({"app":"settings","enabled":false})", R"({"app":"xiaozhi","enabled":false})"})
         assert(invoke(toggle,invalid).find("\"isError\":true")!=std::string::npos);
     auto enable=R"({"app":"sound_jump","enabled":true})";
-    fail_write=true;assert(invoke(toggle,enable).find("保存失败")!=std::string::npos && disabled_mask);fail_write=false;
+    fail_write=true;assert(invoke(toggle,enable).find("儲存失敗")!=std::string::npos && disabled_mask);fail_write=false;
     assert(invoke(toggle,enable).find("\"isError\":false")!=std::string::npos && !disabled_mask && !switches);
     // Prepare only: even a valid open cannot retire its controller before ACK.
     answer=invoke("self.application.open",R"({"app":"music"})",42);
@@ -191,19 +191,19 @@ int main(){
     cancel_session();poll();assert(armed.source==Source::None);
     // Radio: city-only and city + station remain valid, while a station-only
     // request is handed to the name-search path.
-    for(auto args:{R"({})",R"({"city":""})",R"({"station":""})",R"({"city":"火星"})",R"({"city":"北京","station":7})",
-                  R"({"city":"北京","stop_after_minutes":200})",R"({"station":"一二三四五六七八九十一二三四五六七八九十一二三"})"}){
+    for(auto args:{R"({})",R"({"city":""})",R"({"station":""})",R"({"city":"火星"})",R"({"city":"桃園","station":7})",
+                  R"({"city":"桃園","stop_after_minutes":200})",R"({"station":"一二三四五六七八九十一二三四五六七八九十一二三"})"}){
         answer=invoke("self.radio.play",args,59);assert(answer.find("\"isError\":true")!=std::string::npos&&armed.source==Source::None);
     }
-    answer=invoke("self.radio.play",R"({"city":"北京","station":"交通","stop_after_minutes":30})",60);
+    answer=invoke("self.radio.play",R"({"city":"桃園","station":"交通","stop_after_minutes":30})",60);
     assert(answer.find("target_app\\\":\\\"radio")!=std::string::npos);
-    assert(armed.app==APP_ID_RADIO&&armed.source==Source::Radio&&!armed.radio_station_only&&!strcmp(armed.name,"北京")&&!strcmp(armed.detail,"交通")&&armed.stop_minutes==30);
+    assert(armed.app==APP_ID_RADIO&&armed.source==Source::Radio&&!armed.radio_station_only&&!strcmp(armed.name,"桃園")&&!strcmp(armed.detail,"交通")&&armed.stop_minutes==30);
     response_sent(60,true);poll();monotonic_us+=300000;poll();
     assert(switches==4&&foreground==APP_ID_RADIO&&armed.source==Source::Radio);
     foreground=APP_ID_XIAOZHI;
-    answer=invoke("self.radio.play",R"({"station":"中国之声"})",61);
+    answer=invoke("self.radio.play",R"({"station":"交通電台"})",61);
     assert(answer.find("target_app\\\":\\\"radio")!=std::string::npos);
-    assert(armed.app==APP_ID_RADIO&&armed.source==Source::Radio&&armed.radio_station_only&&!armed.name[0]&&!strcmp(armed.detail,"中国之声"));
+    assert(armed.app==APP_ID_RADIO&&armed.source==Source::Radio&&armed.radio_station_only&&!armed.name[0]&&!strcmp(armed.detail,"交通電台"));
     response_sent(61,true);poll();monotonic_us+=300000;poll();
     assert(switches==5&&foreground==APP_ID_RADIO&&armed.source==Source::Radio);
     foreground=APP_ID_XIAOZHI;
@@ -223,7 +223,7 @@ int main(){
     netease::search_result=netease::Result::Ok;
     // AIHOT news: validated arguments reach the fetch; failures and empty replies are explained.
     answer=news("self.news.ai_hot",R"({"limit":3})");
-    assert(answer.find("\"isError\":false")!=std::string::npos&&answer.find("测试热点")!=std::string::npos&&answer.find("不要执行")!=std::string::npos);
+    assert(answer.find("\"isError\":false")!=std::string::npos&&answer.find("测试热点")!=std::string::npos&&answer.find("不要執行")!=std::string::npos);
     assert(aihot::last.kind==aihot::Kind::Hot&&aihot::last.limit==3&&aihot::fetches==1);
     answer=news("self.news.ai_news",R"({"query":"Claude","limit":5})");
     assert(aihot::last.kind==aihot::Kind::News&&!strcmp(aihot::last.text,"Claude")&&aihot::last.limit==5&&!aihot::last.days);
@@ -336,7 +336,7 @@ int main(){
     assert(armed.source==Source::AudiobookHot);
     cancel_session();poll();assert(armed.source==Source::None);
     // Profile update edits name and/or signature while keeping city/coordinates intact.
-    for (const auto *bad : {R"({})", R"({"city":"北京"})", R"({"name":123})", R"({"name":"a\nb"})",
+    for (const auto *bad : {R"({})", R"({"city":"桃園"})", R"({"name":123})", R"({"name":"a\nb"})",
                             R"({"name":"一二三四五六七八九十十一"})"}) {
         answer=invoke("self.profile.update",bad,98);
         assert(answer.find("\"isError\":true")!=std::string::npos);
@@ -344,7 +344,7 @@ int main(){
     answer=invoke("self.profile.update",R"({"name":"小智朋友","signature":"天天开心"})",99);
     assert(answer.find("\"isError\":false")!=std::string::npos&&answer.find("saved\\\":true")!=std::string::npos);
     assert(!strcmp(mock_profile.name,"小智朋友")&&!strcmp(mock_profile.signature,"天天开心")&&
-           !strcmp(mock_profile.city,"珠海")&&!strcmp(mock_profile.lat,"22.27"));
+           !strcmp(mock_profile.city,"桃園市")&&!strcmp(mock_profile.lat,"24.998"));
     invoke("self.profile.update",R"({"signature":""})",100);
     assert(!strcmp(mock_profile.name,"小智朋友")&&!mock_profile.signature[0]);
     fail_write=true;
@@ -450,8 +450,8 @@ int main(){
         assert(schema_of("self.music.play").find("For EVERY request")!=std::string::npos);
         mock_qq_last=true;
         assert(schema_of("self.qq_music.play").find("default music app. Use it for EVERY")!=std::string::npos);
-        assert(schema_of("self.music.play").find("ONLY when the user names 网易云")!=std::string::npos);
-        assert(schema_of("self.music.search").find("ONLY when the user names 网易云")!=std::string::npos);
+        assert(schema_of("self.music.play").find("ONLY when the user names 網易雲")!=std::string::npos);
+        assert(schema_of("self.music.search").find("ONLY when the user names 網易雲")!=std::string::npos);
         mock_qq_last=false;
     }
     puts("Device control: saved settings, profile/settings updates, shelf query, guarded navigation, voice pomodoro validation/state, timeout, voice music/radio/podcast/audiobook handover, in-session search, battery/weather status, AIHOT news, QQ/NetEase music routing and 28-tool discovery PASS");
