@@ -8,8 +8,8 @@ namespace qq_catalog {
 
 // Errors that only a (new) WeChat login fixes: "retry" would fail again, so the
 // message page offers the QR login instead.
-inline constexpr char kLoginRequired[] = "请先用微信扫码登录";
-inline constexpr char kLoginExpired[] = "登录已过期，请重新扫码";
+inline constexpr char kLoginRequired[] = "請先用微信掃 QR Code 登入";
+inline constexpr char kLoginExpired[] = "登入已過期，請重新掃 QR Code";
 inline bool needs_login(const char *error) {
     return error && (!std::strcmp(error, kLoginRequired) || !std::strcmp(error, kLoginExpired));
 }

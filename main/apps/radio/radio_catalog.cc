@@ -1,5 +1,6 @@
 #include "radio_catalog.h"
 #include "radio_presets.h"
+#include "zh_tw_match.h"
 #include "radio_json_stream.h"
 #include "esp_random.h"
 #include <netdb.h>
@@ -35,30 +36,26 @@ bool cancelled(RadioCatalogCancelled fn) { return fn && fn(); }
 
 struct CityTranslation {
     const char *english;
-    const char *chinese;
-    const char *province;
+    const char *chinese;          // Short Radio Browser query name
+    const char *province;         // Taiwan region (北部/中部/南部/東部/離島)
+    const char *display;          // Complete Taiwan county/city display name
+    const char *province_display; // Taiwan region display name
 };
 
-// Source-generated prefecture names plus common IP-provider spellings.
-constexpr CityTranslation kChineseCities[] = {
+// Taiwan-only 22 counties/cities, generated from the same source data as
+// cities.json.  The query field is the short Radio Browser name (for example
+// 馬祖 for 連江縣（馬祖）); display keeps the complete county/city name.
+constexpr CityTranslation kTaiwanCities[] = {
 #include "radio_cities.inc"
-    {"Guangzhou", "广州", "广东"}, {"Hohhot", "呼和浩特", "内蒙古"},
-    {"Harbin", "哈尔滨", "黑龙江"}, {"Urumqi", "乌鲁木齐", "新疆"},
-    {"Lhasa", "拉萨", "西藏"}, {"Hong Kong", "香港", "香港"},
-    {"Macau", "澳门", "澳门"}, {"Taipei", "台北", "台湾"},
-    {"Kaohsiung", "高雄", "台湾"},
 };
-struct Province { const char *english; const char *chinese; };
-constexpr Province kProvinces[] = {
-    {"Beijing","北京"},{"Tianjin","天津"},{"Hebei","河北"},{"Shanxi","山西"},
-    {"Inner Mongolia","内蒙古"},{"Liaoning","辽宁"},{"Jilin","吉林"},
-    {"Heilongjiang","黑龙江"},{"Shanghai","上海"},{"Jiangsu","江苏"},
-    {"Zhejiang","浙江"},{"Anhui","安徽"},{"Fujian","福建"},{"Jiangxi","江西"},
-    {"Shandong","山东"},{"Henan","河南"},{"Hubei","湖北"},{"Hunan","湖南"},
-    {"Guangdong","广东"},{"Guangxi","广西"},{"Hainan","海南"},{"Chongqing","重庆"},
-    {"Sichuan","四川"},{"Guizhou","贵州"},{"Yunnan","云南"},{"Tibet","西藏"},
-    {"Shaanxi","陕西"},{"Gansu","甘肃"},{"Qinghai","青海"},{"Ningxia","宁夏"},
-    {"Xinjiang","新疆"},{"Hong Kong","香港"},{"Macau","澳门"},{"Taiwan","台湾"},
+struct Region { const char *english; const char *chinese; const char *display; };
+constexpr Region kTaiwanRegions[] = {
+    {"Northern Taiwan", "北部", "北部"},
+    {"Central Taiwan", "中部", "中部"},
+    {"Southern Taiwan", "南部", "南部"},
+    {"Eastern Taiwan", "東部", "東部"},
+    {"Offshore Islands", "離島", "離島"},
+    {"Taiwan", "台灣", "臺灣"},
 };
 bool same_name(const char *a, const char *b) {
     // Ignore ASCII punctuation/case in pinyin, retaining UTF-8 name bytes.
@@ -71,39 +68,45 @@ bool same_name(const char *a, const char *b) {
     }
     return true;
 }
-const Province *find_province(const char *name) {
-    for (const auto &p : kProvinces) {
-        if (same_name(name, p.english) || same_name(name, p.chinese) ||
-            std::strncmp(name, p.chinese, std::strlen(p.chinese)) == 0) return &p;
+const Region *find_region(const char *name) {
+    if (!name || !name[0]) return nullptr;
+    for (const auto &region : kTaiwanRegions) {
+        if (same_name(name, region.english) || zh_tw_equal(name, region.chinese) ||
+            zh_tw_equal(name, region.display) ||
+            std::strncmp(name, region.chinese, std::strlen(region.chinese)) == 0 ||
+            std::strncmp(name, region.display, std::strlen(region.display)) == 0)
+            return &region;
     }
     return nullptr;
 }
-const CityTranslation *find_city(const char *name, const char *region) {
-    const Province *p = find_province(region);
-    for (const auto &c : kChineseCities) {
-        const std::size_t length = std::strlen(name), city_length = std::strlen(c.chinese);
-        const bool suffix = length == city_length + 3 &&
-            (!std::strcmp(name + city_length, "市") || !std::strcmp(name + city_length, "县")) &&
-            !std::strncmp(name, c.chinese, city_length);
-        if ((!p || !std::strcmp(p->chinese, c.province)) &&
-            (same_name(name, c.english) || same_name(name, c.chinese) || suffix)) return &c;
+bool is_taiwan_region(const Region *region) {
+    return region && !std::strcmp(region->english, "Taiwan");
+}
+const CityTranslation *find_city(const char *name, const char *region_name) {
+    if (!name || !name[0]) return nullptr;
+    const Region *region = find_region(region_name);
+    for (const auto &city : kTaiwanCities) {
+        if (region && !is_taiwan_region(region) &&
+            std::strcmp(region->chinese, city.province)) continue;
+        if (same_name(name, city.english) || zh_tw_equal(name, city.chinese) ||
+            zh_tw_equal(name, city.display)) return &city;
+        // Accept a short spoken name with or without 市/縣, plus the common
+        // 馬祖 alias embedded in the Lienchiang display name.
+        if (zh_tw_contains(city.display, name) && std::strlen(name) >= 6)
+            return &city;
     }
     return nullptr;
+}
+bool contains(const char *text, const char *needle) {
+    return text && needle && std::strstr(text, needle) != nullptr;
 }
 bool starts_with(const char *text, const char *prefix) {
     return text && prefix && std::strncmp(text, prefix, std::strlen(prefix)) == 0;
 }
 
-bool contains(const char *text, const char *needle) {
-    return text && needle && std::strstr(text, needle) != nullptr;
-}
-
 bool station_matches(const char *station_name, const char *query) {
     if (!station_name || !station_name[0] || !query || !query[0]) return false;
-    if (contains(station_name, query) || contains(query, station_name)) return true;
-    const bool china_voice_alias = contains(query, "中国之声") || contains(query, "央广") ||
-                                   contains(query, "中央人民广播电台");
-    return china_voice_alias && contains(station_name, kChinaVoice.name);
+    return zh_tw_contains(station_name, query) || zh_tw_contains(query, station_name);
 }
 
 bool http_get(const char *url, char *response, std::size_t capacity,
@@ -444,57 +447,53 @@ std::size_t discover_for_location(RadioStation *stations, std::size_t capacity,
                                  RadioLocation *location, RadioCatalogCancelled stop,
                                  const char *voice_station = nullptr) {
     if (cancelled(stop)) return 0;
-    const CityTranslation *city = find_city(location->search_city[0] ? location->search_city : location->city,
-                                            location->region);
+    const CityTranslation *city = find_city(
+        location->search_city[0] ? location->search_city : location->city,
+        location->region);
+    if (!city && location->search_city[0]) {
+        // Older profiles stored a parent-city query (for example 台北 for
+        // 桃園). Prefer the saved display city when it is a Taiwan county/city.
+        city = find_city(location->city, location->region);
+    }
     if (city) {
         copy_text(location->search_city, sizeof(location->search_city), city->chinese);
-        if (!location->region[0]) copy_text(location->region, sizeof(location->region), city->province);
-        if (same_name(location->city, city->english)) copy_text(location->city, sizeof(location->city), city->chinese);
-    } else if (!location->region[0] && find_province(location->city)) {
-        // A spoken province ("广东") is a region, not a city name.
-        copy_text(location->region, sizeof(location->region), location->city);
+        copy_text(location->region, sizeof(location->region), city->province_display);
+        copy_text(location->city, sizeof(location->city), city->display);
+    } else {
+        const Region *spoken_region = find_region(location->city);
+        if (spoken_region && !is_taiwan_region(spoken_region)) {
+            copy_text(location->region, sizeof(location->region), spoken_region->display);
+            copy_text(location->search_city, sizeof(location->search_city), spoken_region->chinese);
+        } else {
+            // Taiwan-only catalog: an old non-Taiwan profile or IP result is
+            // not queried as CN/HK/MO. Keep the saved profile itself intact
+            // for weather/custom coordinates, but radio falls back to Taipei.
+            copy_text(location->city, sizeof(location->city), "臺北市");
+            copy_text(location->region, sizeof(location->region), "北部");
+            copy_text(location->search_city, sizeof(location->search_city), "台北");
+        }
     }
-    const Province *province = find_province(location->region);
-    if (province) copy_text(location->region, sizeof(location->region), province->chinese);
-    if (province) {
-        const char *country = !std::strcmp(province->chinese, "香港") ? "HK" :
-                              !std::strcmp(province->chinese, "澳门") ? "MO" :
-                              !std::strcmp(province->chinese, "台湾") ? "TW" : "CN";
-        copy_text(location->country_code, sizeof(location->country_code), country);
-    }
+    copy_text(location->country_code, sizeof(location->country_code), "TW");
+    const Region *region = find_region(location->region);
     const DirectoryServers servers = directory_servers(stop);
     std::size_t count = 0;
     const auto voice_ready = [&] {
-        if (!voice_station) return false;  // ordinary browsing keeps its full catalog
+        if (!voice_station) return false;
         for (std::size_t i = 0; i < count; ++i)
-            if (!voice_station[0] || std::strstr(stations[i].name, voice_station)) return true;
+            if (!voice_station[0] || station_matches(stations[i].name, voice_station)) return true;
         return false;
     };
     const char *query = location->search_city[0] ? location->search_city : location->city;
-    query_directory(servers, *location, "name", query, "当地电台 · 网络直播", stations, capacity, count, stop);
-    if (!voice_ready() && province && count < capacity && !same_name(query, province->chinese)) {
-        // Most Chinese stations put the province in their name, not state metadata.
-        query_directory(servers, *location, "name", province->chinese, "省内电台 · 网络直播",
+    query_directory(servers, *location, "name", query, "當地電台 · 網路直播", stations, capacity, count, stop);
+    if (!voice_ready() && region && count < capacity && !same_name(query, region->chinese)) {
+        query_directory(servers, *location, "name", region->chinese, "地區電台 · 網路直播",
                         stations, capacity, count, stop);
     }
-    if (!voice_ready() && province && count < capacity) {
-        query_directory(servers, *location, "state", province->english, "省内电台 · 网络直播",
-                        stations, capacity, count, stop);
-    } else if (!voice_ready() && location->region[0] && count < capacity) {
-        query_directory(servers, *location, "state", location->region, "地区电台 · 网络直播",
+    if (!voice_ready() && region && count < capacity) {
+        query_directory(servers, *location, "state", region->english, "地區電台 · 網路直播",
                         stations, capacity, count, stop);
     }
     if (cancelled(stop)) return 0;
-    // Keep the verified national station selectable even in a full local directory.
-    size_t national = 0;
-    while (national < count && !std::strstr(stations[national].name, kChinaVoice.name) &&
-           std::strcmp(stations[national].url, kChinaVoice.url)) ++national;
-    if (national == count && count < capacity) ++count;
-    stations[std::min(national, capacity - 1)] = kChinaVoice;
-    for (const auto &preset : kRadioPresets) {
-        if (count >= capacity) break;
-        if (!duplicate_url(stations, count, preset.url)) stations[count++] = preset;
-    }
     ESP_LOGI(kTag, "Catalog %s / %s: %u stations", location->city, location->region, (unsigned)count);
     return count;
 }
@@ -556,7 +555,7 @@ struct CatalogCache {
         if (voice_station && voice_station[0]) {
             bool matched = false;
             for (std::size_t i = 0; i < count; ++i)
-                matched |= std::strstr(stations[i].name, voice_station) != nullptr;
+                matched |= station_matches(stations[i].name, voice_station);
             if (!matched) return false;
         }
         const std::size_t n = std::min(capacity, count);
@@ -589,8 +588,10 @@ std::size_t radio_catalog_discover(RadioStation *stations, std::size_t capacity,
     *location = {};
     if (!locate(location, stop)) {
         if (cancelled(stop)) return 0;
-        copy_text(location->country_code, sizeof(location->country_code), "CN");
-        copy_text(location->city, sizeof(location->city), "推荐电台");
+        copy_text(location->country_code, sizeof(location->country_code), "TW");
+        copy_text(location->city, sizeof(location->city), "臺北市");
+        copy_text(location->region, sizeof(location->region), "北部");
+        copy_text(location->search_city, sizeof(location->search_city), "台北");
     }
     return discover_for_location(stations, capacity, location, stop);
 }
@@ -602,7 +603,7 @@ std::size_t radio_catalog_discover_location(const RadioLocation &preferred,
     if (!stations || !capacity || !location || cancelled(stop)) return 0;
     if (!preferred.city[0]) return radio_catalog_discover(stations, capacity, location, stop);
     *location = preferred;
-    if (!location->country_code[0]) copy_text(location->country_code, sizeof(location->country_code), "CN");
+    copy_text(location->country_code, sizeof(location->country_code), "TW");
 #ifdef ESP_PLATFORM
     const RadioLocation want = *location;
     if (s_catalog_cache.load(want, stations, capacity, location, voice_station)) {
@@ -620,7 +621,7 @@ std::size_t radio_catalog_discover_location(const RadioLocation &preferred,
 }
 
 bool radio_catalog_known_place(const char *name) {
-    return name && name[0] && (find_city(name, "") || find_province(name));
+    return name && name[0] && (find_city(name, "") || find_region(name));
 }
 
 bool radio_catalog_station_matches(const char *station_name, const char *query) {
@@ -632,20 +633,11 @@ std::size_t radio_catalog_search_station(const char *query, RadioStation *statio
                                          RadioCatalogCancelled stop) {
     if (!query || !query[0] || !stations || !capacity || !location || cancelled(stop)) return 0;
     *location = {};
-    copy_text(location->country_code, sizeof(location->country_code), "CN");
-    copy_text(location->city, sizeof(location->city), "电台搜索");
+    copy_text(location->country_code, sizeof(location->country_code), "TW");
+    copy_text(location->city, sizeof(location->city), "電台搜尋");
     std::size_t count = 0;
-    for (const auto &preset : kRadioPresets) {
-        if (station_matches(preset.name, query) && !duplicate_url(stations, count, preset.url)) {
-            stations[count++] = preset;
-            if (count >= capacity) return count;
-        }
-    }
-    // Verified presets should start immediately and must not wait on a directory
-    // that may be slow or unavailable.
-    if (count) return count;
     const DirectoryServers servers = directory_servers(stop);
-    query_directory(servers, *location, "name", query, "名称搜索 · 网络直播",
+    query_directory(servers, *location, "name", query, "名稱搜尋 · 網路直播",
                     stations, capacity, count, stop);
     ESP_LOGI(kTag, "Station search %s: %u stations", query, (unsigned)count);
     return cancelled(stop) ? 0 : count;

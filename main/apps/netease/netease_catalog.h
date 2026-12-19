@@ -3,6 +3,7 @@
 
 #include "apps/netease/netease_api.h"
 #include "apps/netease/netease_json.h"
+#include "zh_tw_match.h"
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -122,16 +123,19 @@ inline bool url_encode(const char *in, char *out, size_t capacity) {
     return true;
 }
 
-// ASCII case and spaces, and a spoken "歌单" suffix, do not distinguish names.
+// ASCII case and spaces, a spoken playlist suffix, and Traditional vs
+// Simplified spelling do not distinguish names.  Canonical form is internal.
 inline void normalize(const char *in, char *out, size_t capacity) {
+    char canonical[128];
+    zh_tw_canonicalize(in, canonical, sizeof(canonical));
     size_t n = 0;
-    for (; *in && n + 1 < capacity; ++in) {
-        const unsigned char c = static_cast<unsigned char>(*in);
+    for (const char *p = canonical; *p && n + 1 < capacity; ++p) {
+        const unsigned char c = static_cast<unsigned char>(*p);
         if (c == ' ' || c == '\t') continue;
         out[n++] = c < 0x80 ? static_cast<char>(std::tolower(c)) : static_cast<char>(c);
     }
     out[n] = 0;
-    static constexpr char kSuffix[] = "歌单";
+    static constexpr char kSuffix[] = "歌单";  // canonical Simplified suffix
     constexpr size_t kSuffixBytes = sizeof(kSuffix) - 1;
     if (n > kSuffixBytes && !std::strcmp(out + n - kSuffixBytes, kSuffix)) out[n - kSuffixBytes] = 0;
 }
@@ -158,13 +162,13 @@ inline int find_playlist(const Playlist *lists, size_t count, const char *name) 
 inline void fill_home_entries(Playlist *out, const Playlist &favorites) {
     out[0] = favorites;
     out[0].kind = PlaylistKind::Favorites;
-    std::snprintf(out[0].name, sizeof(out[0].name), "我喜欢的音乐");
+    std::snprintf(out[0].name, sizeof(out[0].name), "我喜歡的音樂");
     out[1] = {};
     out[1].kind = PlaylistKind::Daily;
-    std::snprintf(out[1].name, sizeof(out[1].name), "每日推荐");
+    std::snprintf(out[1].name, sizeof(out[1].name), "每日推薦");
     struct Chart { uint64_t id; const char *name; };
     static constexpr Chart charts[] = {
-        {3778678, "热歌榜"}, {3779629, "新歌榜"}, {19723756, "飙升榜"}, {2884035, "原创榜"},
+        {3778678, "熱歌榜"}, {3779629, "新歌榜"}, {19723756, "飆升榜"}, {2884035, "原創榜"},
     };
     static_assert(sizeof(charts) / sizeof(charts[0]) + 2 == kHomeEntries);
     for (size_t i = 0; i < kHomeEntries - 2; ++i) {

@@ -1,3 +1,5 @@
+> **台灣繁體中文版**：裝置介面、16 款應用程式與手機設定頁已轉為台灣繁體中文，保留全部功能。安裝前請先做 8 MiB 整片備份；安全升級只寫 app.bin @ `0x10000` 並保留 Wi-Fi/名片/Muse 配對，完整重裝才寫 full.bin @ `0x0` 並清除設定。詳見 [繁體中文安裝說明](docs/INSTALL.zh-TW.md)。GitHub Pages 一鍵安裝頁由 Actions 建置後同源部署 manifest 與 BIN，不依賴 Release 附件下載。
+
 **[下载电脑伴侣 AI Passport Studio（Windows 10/11 64 位，ZIP，约 32 MB）](https://github.com/manchunx7-bit/passport-os/releases/download/v0.2.0-rc.74/AI-Passport-Studio-win64-portable.zip)** · [启动与配对](#电脑伴侣-ai-passport-studio)
 
 右键 ZIP 选择「全部解压」，打开解压后的文件夹，双击 `AI-Passport-Studio.exe`。无需安装 Python 或刷机。
@@ -88,7 +90,7 @@ Passport OS 是专为 **FoloToy AI Passport**（ESP32-C3、8 MB Flash、无 PSRA
 
 | 场景 | 你可以这样说 |
 | --- | --- |
-| **听内容** | “播放中国之声，半小时后停止” / “放一首周杰伦” / “播一期科技播客” / “看看我的听书书架” |
+| **听内容** | “播放桃园交通电台，半小时后停止” / “放一首周杰伦” / “播一期科技播客” / “看看我的听书书架” |
 | **查资讯** | “今天有什么 AI 热点？” / “播报今天的 AI 日报” / “这周 AI 圈有什么大事？”（AI 周报）/ “现在电量多少？” |
 | **记日程** | “10 分钟后提醒我喝水” / “每周一早九点提醒开周会” / “建一个购物清单：牛奶、鸡蛋” |
 | **抓专注** | “开始一个番茄钟” / “还剩多久？” / “暂停番茄钟” |
@@ -122,7 +124,7 @@ Passport OS 是专为 **FoloToy AI Passport**（ESP32-C3、8 MB Flash、无 PSRA
 <td width="300" align="center"><img src="docs/assets/readme/radio.gif" width="280" alt="城市收音机" /></td>
 <td>
 
-- **全国省市台 + 央广**：按所在城市自动排好本地电台，另有中国之声等央广频道。
+- **台灣 22 縣市電台**（繁體中文分支）：城市目錄只含台灣 22 縣市（含基隆、新北、新竹市、嘉義市、澎湖、金門、連江縣（馬祖）），Radio Browser 查詢固定 `countrycode=TW`，不使用非台灣 preset 作為預設。
 - **收音机式界面**：仿真刻度盘、频率大字与跳动的频谱条，上下键换台、确定键暂停。
 - **HLS 直播防卡顿**：边缓冲边播放，快速切台不卡死；支持定时关闭（对小智说“半小时后停止”）。
 

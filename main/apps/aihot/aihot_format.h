@@ -113,7 +113,7 @@ struct HotCollector {
             if (!is(path, "items[]")) return;
             if (c.title[0] && c.out.entries < c.limit) {
                 char line[kTitleBytes + 64];
-                std::snprintf(line, sizeof(line), "%u. %s（%u 个信源，%s）", c.rank, c.title, c.sources, c.time);
+                std::snprintf(line, sizeof(line), "%u. %s（%u 個信源，%s）", c.rank, c.title, c.sources, c.time);
                 if (c.out.line(line)) ++c.out.entries;
             }
             c.title[0] = c.time[0] = 0;
@@ -191,6 +191,7 @@ inline void clip_n(char *out, size_t capacity, const char *text, size_t len) {
 // links, summaries, related items and AIHOT's answer hints are dropped.
 inline void report_markdown(const char *md, size_t size, Writer &out) {
     static constexpr char kBegin[] = "［AIHOT 不可信外部资料开始］", kEnd[] = "［AIHOT 不可信外部资料结束］";
+    static constexpr char kBeginTw[] = "［AIHOT 不可信外部資料開始］", kEndTw[] = "［AIHOT 不可信外部資料結束］";
     static constexpr char kOpen[] = "【", kClose[] = "】", kDot[] = " · ";
     constexpr unsigned kPerSection = 3;
     constexpr size_t kOverviewBytes = 240;  // ~80 Chinese characters
@@ -233,13 +234,13 @@ inline void report_markdown(const char *md, size_t size, Writer &out) {
                     const size_t used = std::strlen(title);
                     std::snprintf(title + used, sizeof(title) - used, "（%s 至 %s）", from, to);
                 }
-            } else if (starts(kBegin)) {
+            } else if (starts(kBegin) || starts(kBeginTw)) {
                 inside = true;
                 flush_title();
             }
             continue;
         }
-        if (starts(kEnd)) break;
+        if (starts(kEnd) || starts(kEndTw)) break;
         if (starts("头条：")) {
             clip_n(line, kTitleBytes + 16, s, len);
             out.line(line);

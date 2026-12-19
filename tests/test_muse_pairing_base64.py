@@ -1,5 +1,6 @@
 """Exercise production base64url decoding with real mbedTLS and shared storage."""
 from pathlib import Path
+import os
 import subprocess
 import tempfile
 
@@ -7,7 +8,10 @@ ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / 'components/passport_muse/sdk/link_pairing.c').read_text()
 decode = source[source.index('static bool base64url_decode('):
                 source.index('static bool json_string(')]
-mbedtls = Path('/opt/esp-idf/components/mbedtls/mbedtls')
+idf = Path(os.environ.get('IDF_PATH', Path.home() / '.espressif/v5.5.3/esp-idf'))
+if not (idf / 'components/mbedtls/mbedtls').exists():
+    idf = Path('/opt/esp-idf')
+mbedtls = idf / 'components/mbedtls/mbedtls'
 prelude = r'''
 #include <cassert>
 #include <cctype>

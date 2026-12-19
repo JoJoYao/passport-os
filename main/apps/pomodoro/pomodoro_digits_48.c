@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 48 px
  * Bpp: 4
- * Opts: --font /mnt/f/WORK/AI硬件/passport-os/managed_components/lvgl__lvgl/scripts/built_in_font/Montserrat-Medium.ttf --range 0x30-0x3a --size 48 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h --lv-font-name pomodoro_digits_48 -o /mnt/f/WORK/AI硬件/passport-os/main/apps/pomodoro/pomodoro_digits_48.c
+ * Opts: --font Montserrat-Medium.ttf --range 0x30-0x3a --size 48 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h --lv-font-name pomodoro_digits_48 -o main/apps/pomodoro/pomodoro_digits_48.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

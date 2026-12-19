@@ -1,85 +1,114 @@
 #!/usr/bin/env python3
-"""Build an offline, gzip city directory. No device heap is used to serve it.
+"""Generate the Taiwan-only 22-county/city offline catalog.
 
-Coordinates are weather-location coordinates from the MIT-licensed snapshot,
-not a claim that this is a current administrative-division register.
+``main/apps/home/cities.json`` is the source of truth for the firmware city
+picker and weather coordinates.  CMake deterministically gzips it into the
+build directory via ``tools/gzip_city_catalog.py``; the tracked legacy
+``cities.json.gz`` in the source tree is not read or written here.
+
+The 15 locations present in the previous catalog retain their legacy IDs for
+profile compatibility.  The seven added county/city governments use stable
+``TW`` + administrative-code IDs; these are local catalog IDs, not QWeather
+IDs (weather uses Open-Meteo latitude/longitude).  Added coordinates, and the
+corrected Hsinchu/Chiayi county coordinates, are WGS84 administrative-centre
+approximations from Taiwan Ministry of the Interior open-data search results
+supplied for this change, rounded to four decimal places.
 """
+
 import argparse
-import csv
 import gzip
-import hashlib
-import json
 import io
-import re
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / 'third_party/china-cities/china_cities.txt'
-SNAPSHOT_SHA256 = '8171af06c2f2c9a44b36565e51e25eed05828137d70807d2828763146abddba3'
+
+# id, display name, latitude, longitude, Taiwan region, Radio Browser query,
+# country, English/radio alias.  Display names are complete county/city names;
+# Lienchiang keeps its common Matsu alias visible and searchable.
+TAIWAN_22 = [
+    ("CN101340101", "臺北市", 25.0330, 121.5654, "北部", "台北", "TW", "Taipei"),
+    ("TW65000", "新北市", 25.0121, 121.4656, "北部", "新北", "TW", "New Taipei"),
+    ("CN101340102", "桃園市", 24.9980, 121.3060, "北部", "桃園", "TW", "Taoyuan"),
+    ("CN101340401", "臺中市", 24.1440, 120.6700, "中部", "台中", "TW", "Taichung"),
+    ("CN101340203", "臺南市", 23.0040, 120.2000, "南部", "台南", "TW", "Tainan"),
+    ("CN101340201", "高雄市", 22.6273, 120.3014, "南部", "高雄", "TW", "Kaohsiung"),
+    ("TW10017", "基隆市", 25.1317, 121.7445, "北部", "基隆", "TW", "Keelung"),
+    ("TW10018", "新竹市", 24.8068, 120.9689, "北部", "新竹", "TW", "Hsinchu City"),
+    ("TW10020", "嘉義市", 23.4813, 120.4535, "南部", "嘉義", "TW", "Chiayi City"),
+    ("CN101340104", "宜蘭縣", 24.7570, 121.7410, "東部", "宜蘭", "TW", "Yilan"),
+    # Legacy "新竹" was near Hsinchu City; this retained ID now explicitly
+    # represents Hsinchu County at the county-government coordinate.
+    ("CN101340103", "新竹縣", 24.8269, 121.0129, "北部", "新竹", "TW", "Hsinchu County"),
+    ("CN101340402", "苗栗縣", 24.5580, 120.8120, "中部", "苗栗", "TW", "Miaoli"),
+    ("CN101340403", "彰化縣", 24.0770, 120.5350, "中部", "彰化", "TW", "Changhua"),
+    ("CN101340404", "南投縣", 23.9160, 120.6850, "中部", "南投", "TW", "Nantou"),
+    ("CN101340406", "雲林縣", 23.7180, 120.5380, "中部", "雲林", "TW", "Yunlin"),
+    # Legacy "嘉義" was near Chiayi City; this retained ID now explicitly
+    # represents Chiayi County at the county-government coordinate.
+    ("CN101340202", "嘉義縣", 23.4591, 120.2930, "南部", "嘉義", "TW", "Chiayi County"),
+    ("CN101340205", "屏東縣", 22.6820, 120.4850, "南部", "屏東", "TW", "Pingtung"),
+    ("CN101340405", "花蓮縣", 23.9830, 121.6030, "東部", "花蓮", "TW", "Hualien"),
+    ("CN101340204", "臺東縣", 22.7640, 121.1510, "東部", "台東", "TW", "Taitung"),
+    ("TW10016", "澎湖縣", 23.5704, 119.5665, "離島", "澎湖", "TW", "Penghu"),
+    ("TW09020", "金門縣", 24.4371, 118.3191, "離島", "金門", "TW", "Kinmen"),
+    ("TW09007", "連江縣（馬祖）", 26.1579, 119.9519, "離島", "馬祖", "TW", "Lienchiang Matsu"),
+]
+
+EXPECTED_NAMES = {
+    "臺北市", "新北市", "桃園市", "臺中市", "臺南市", "高雄市", "基隆市",
+    "新竹市", "嘉義市", "宜蘭縣", "新竹縣", "苗栗縣", "彰化縣", "南投縣",
+    "雲林縣", "嘉義縣", "屏東縣", "花蓮縣", "臺東縣", "澎湖縣", "金門縣",
+    "連江縣（馬祖）",
+}
 
 
 def generate():
-    raw = SOURCE.read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == SNAPSHOT_SHA256, 'city source snapshot changed'
-    # Preserve the previous release's urban-centre coordinates and short names.
-    legacy = json.loads((ROOT / 'third_party/china-cities/legacy_centres.json').read_text('utf-8'))
-    rows = []
-    translations = set()
-    names = set()
-    for r in csv.reader(raw.decode('utf-8').splitlines()[1:], delimiter='\t'):
-        if len(r) != 12:
-            raise ValueError(f'bad row: {r}')
-        code, english, name, _, _, _, _, province, _, parent, lat, lon = r
-        if name == parent:
-            translations.add((english, name, province))
-        latitude, longitude = round(float(lat), 4), round(float(lon), 4)
-        if not (3 <= latitude <= 55 and 70 <= longitude <= 140):
-            raise ValueError(f'coordinate out of range: {code}')
-        if name == '开县':
-            continue  # modern 开州 record is already present in the same snapshot
-        if province in ('北京', '天津', '上海', '重庆'):
-            parent = province
-        if province == '山东' and parent == '莱芜':
-            parent = '济南'
-        if name == '莱芜':
-            parent = '济南'
-        key = (province, name, parent)
-        if key in names:
-            continue
-        names.add(key)
-        if name in legacy:
-            latitude, longitude = legacy[name]
-        country = {'香港': 'HK', '澳门': 'MO', '台湾': 'TW'}.get(province, 'CN')
-        # id, display name, latitude, longitude, province, parent city, radio country
-        rows.append([code, name, latitude, longitude, province, parent, country])
-    assert len(rows) >= 3000 and len({r[4] for r in rows}) == 34
-    assert any(r[1] == '珠海' and r[4] == '广东' for r in rows)
-    payload = json.dumps(rows, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    rows = [list(row[:7]) for row in TAIWAN_22]
+    assert len(rows) == 22
+    assert {row[1] for row in rows} == EXPECTED_NAMES
+    assert len({row[0] for row in rows}) == 22
+    assert all(row[6] == "TW" for row in rows)
+    assert all(21.5 <= row[2] <= 26.5 and 118.0 <= row[3] <= 122.5 for row in rows)
+
+    payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     compressed = io.BytesIO()
-    with gzip.GzipFile(filename='', fileobj=compressed, mode='wb', compresslevel=9, mtime=0) as writer:
+    with gzip.GzipFile(
+        filename="", fileobj=compressed, mode="wb", compresslevel=9, mtime=0
+    ) as writer:
         writer.write(payload)
-    symbols = ''.join(sorted(set(''.join(r[1] + r[4] + r[5] for r in rows)))) + '\n'
+
+    symbols = "".join(sorted(set("".join(row[1] + row[4] + row[5] for row in rows)))) + "\n"
+    radio_rows = []
+    for _id, display, _lat, _lon, region, query, _country, english in TAIWAN_22:
+        # radio_catalog.cc fields: English alias, Radio Browser query,
+        # canonical region, display name, display region.
+        radio_rows.append(
+            f'{{"{english}", "{query}", "{region}", "{display}", "{region}"}},\n'
+        )
+
     outputs = {
-        ROOT / 'main/apps/home/cities.json': payload + b'\n',
-        ROOT / 'main/apps/home/cities.json.gz': compressed.getvalue(),
-        ROOT / 'main/fonts/city_symbols.txt': symbols.encode('utf-8'),
-        ROOT / 'main/apps/radio/radio_cities.inc': (
-            '// Generated by tools/generate_city_catalog.py; MIT source in third_party.\n'
-            + ''.join(f'{{"{e}", "{n}", "{p}"}},\n' for e, n, p in sorted(translations))
-        ).encode('utf-8'),
+        ROOT / "main/apps/home/cities.json": payload + b"\n",
+        ROOT / "main/fonts/city_symbols.txt": symbols.encode("utf-8"),
+        ROOT / "main/apps/radio/radio_cities.inc": (
+            "// Generated by tools/generate_city_catalog.py; Taiwan 22 counties/cities only.\n"
+            + "".join(radio_rows)
+        ).encode("utf-8"),
     }
-    return rows, outputs
+    return rows, outputs, len(compressed.getvalue())
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--check', action='store_true')
+    parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    rows, outputs = generate()
+    rows, outputs, compressed_size = generate()
     for path, value in outputs.items():
         if args.check:
-            assert path.read_bytes() == value, f'regenerate {path.relative_to(ROOT)}'
+            assert path.read_bytes() == value, f"regenerate {path.relative_to(ROOT)}"
         else:
             path.write_bytes(value)
-    print(f'City catalog: {len(rows)} locations, 34 provinces, '
-          f'{len(outputs[ROOT / "main/apps/home/cities.json.gz"])} bytes in flash')
+    print(
+        f"City catalog: {len(rows)} Taiwan counties/cities, "
+        f"{compressed_size} bytes in flash"
+    )

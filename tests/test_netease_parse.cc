@@ -93,7 +93,7 @@ void self_test() {
     assert(playlists.code == 200 && playlists.count == 2);
     assert(favorite.id == 9007199254740993ULL && favorite.count == 27);
     netease::fill_home_entries(home, favorite);
-    const char *names[] = {"我喜欢的音乐", "每日推荐", "热歌榜", "新歌榜", "飙升榜", "原创榜"};
+    const char *names[] = {"我喜歡的音樂", "每日推薦", "熱歌榜", "新歌榜", "飆升榜", "原創榜"};
     for (size_t i = 0; i < netease::kHomeEntries; ++i) assert(!std::strcmp(home[i].name, names[i]));
     assert(home[0].kind == netease::PlaylistKind::Favorites);
     assert(home[1].kind == netease::PlaylistKind::Daily && !home[1].id);

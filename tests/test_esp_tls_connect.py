@@ -1,5 +1,6 @@
 """Reproduce slow TCP connect: select clears fd sets on each timed-out poll."""
 from pathlib import Path
+import os
 import importlib.util
 import subprocess
 import tempfile
@@ -18,7 +19,9 @@ original = '''case ESP_TLS_CONNECTING:
             /* In case of non-blocking I/O, we use the select() API to check whether
                connection has been established or not*/
             if (select('''
-sdk = Path('/opt/esp-idf/components/esp-tls/esp_tls.c')
+sdk = Path(os.environ.get('IDF_PATH', Path.home() / '.espressif/v5.5.3/esp-idf')) / 'components/esp-tls/esp_tls.c'
+if not sdk.exists():
+    sdk = Path('/opt/esp-idf/components/esp-tls/esp_tls.c')
 # Exercise the actual SDK used by the build, while keeping the failing baseline.
 patched = module.patch(sdk.read_text() if sdk.exists() else original)
 assert module.patch(patched) == patched

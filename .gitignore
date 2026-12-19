@@ -31,3 +31,24 @@ companion/.venv/
 companion/__pycache__/
 companion/tests/__pycache__/
 .playwright-cli/
+
+# GitHub Pages installer output and local device backups
+_site/
+.ccache/
+*backup*.bin
+*backup-8mb*.bin
+ai-passport-backup*.bin
+*.sha256
+SHA256SUMS.txt
+
+# Local credentials and environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+*token*.txt
+*secret*.txt

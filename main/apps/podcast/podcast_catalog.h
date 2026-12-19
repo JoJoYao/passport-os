@@ -19,8 +19,8 @@ struct WaitingForWifi {
 constexpr unsigned kPageSize = 3;
 struct Program { uint32_t id; const char *title; };
 inline constexpr Program kPrograms[] = {
-    {51076156, "声动早咖啡"}, {5574153, "日谈公园"},
-    {35417311, "BBC 随身英语"}, {82749641, "TED 演讲精选"},
+    {51076156, "聲動早咖啡"}, {5574153, "日談公園"},
+    {35417311, "BBC 隨身英語"}, {82749641, "TED 演講精選"},
 };
 struct Episode {
     uint32_t id;

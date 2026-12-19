@@ -138,7 +138,7 @@ int main(){
         Record r{};r.id=43;r.status=Status::Pending;r.due=time(nullptr)-1;strcpy(r.title,"喝水");
         assert(save(0,r,next_id));monotonic_us+=1000000;poll();assert(alarm_active()&&shown_hint.empty());
         if(muted){assert(intercept_key(BSP_BTN_UP,BTN_EVT_CLICK));poll();
-            assert(alarm_active()&&!sound_pending()&&shown_hint.find("已静音")==0);}
+            assert(alarm_active()&&!sound_pending()&&shown_hint.find("已靜音")==0);}
         monotonic_us+=30000000;poll();assert(alarm_active()&&get(43,&r)&&r.status==Status::Pending);
         monotonic_us+=30000000;poll();assert(!alarm_active()&&get(43,&r));
         assert(r.status==(muted?Status::Done:Status::Missed));

@@ -66,7 +66,7 @@ int main() {
         HotCollector hot{out, kMaxHot};
         const std::string s = run("hot_topics.json", hot);
         assert(out.entries == 10 && valid_utf8(s) && s.size() < kTextBytes);
-        assert(s.rfind("1. Google 发布 Omni 1.2 Flash，视频生成提至 15 秒（11 个信源，11-06 10:29）\n", 0) == 0);
+        assert(s.rfind("1. Google 发布 Omni 1.2 Flash，视频生成提至 15 秒（11 個信源，11-06 10:29）\n", 0) == 0);
         assert(s.find("\n10. ") != std::string::npos);
     }
     {

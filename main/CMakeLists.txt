@@ -5,7 +5,6 @@ else()
     set(PASSPORT_MUSE_AVATAR "apps/muse/muse_avatar_public_frames.c")
 endif()
 idf_component_register(
-    EMBED_FILES "apps/home/cities.json.gz"
     SRCS
         "main.cc"
         "nvs_mirror.cc"
@@ -144,8 +143,25 @@ target_link_options(${COMPONENT_LIB} INTERFACE
     "-Wl,--undefined=__wrap_opus_encoder_create,--undefined=__wrap_opus_encoder_destroy"
     "-Wl,--wrap=opus_encoder_create,--wrap=opus_encoder_destroy")
 
-# Phone setup page: gzip at build time (mtime 0, reproducible); served as-is.
 idf_build_get_property(python PYTHON)
+
+# City catalog: cities.json is the source of truth. Generate cities.json.gz
+# in the build directory on every ESP-IDF build path (build.sh, validate.sh,
+# GitHub Actions and direct idf.py) instead of embedding the tracked legacy
+# gzip, which may be stale. Keeping the generated basename unchanged preserves
+# _binary_cities_json_gz_start/end.
+set(cities_json "${CMAKE_CURRENT_SOURCE_DIR}/apps/home/cities.json")
+set(cities_gz "${CMAKE_CURRENT_BINARY_DIR}/cities.json.gz")
+set(cities_gzip_script "${CMAKE_CURRENT_SOURCE_DIR}/../tools/gzip_city_catalog.py")
+add_custom_command(OUTPUT "${cities_gz}"
+    COMMAND "${python}" "${cities_gzip_script}" "${cities_json}" "${cities_gz}"
+    DEPENDS "${cities_json}" "${cities_gzip_script}"
+    VERBATIM)
+add_custom_target(cities_json_gz DEPENDS "${cities_gz}")
+add_dependencies(${COMPONENT_LIB} cities_json_gz)
+target_add_binary_data(${COMPONENT_LIB} "${cities_gz}" BINARY)
+
+# Phone setup page: gzip at build time (mtime 0, reproducible); served as-is.
 set(phone_setup_html "${CMAKE_CURRENT_SOURCE_DIR}/apps/home/phone_setup.html")
 set(phone_setup_gz "${CMAKE_CURRENT_BINARY_DIR}/phone_setup.html.gz")
 add_custom_command(OUTPUT "${phone_setup_gz}"

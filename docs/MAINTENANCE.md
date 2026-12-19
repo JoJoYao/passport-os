@@ -11,7 +11,7 @@
 **Windows 用户**：在 WSL `Ubuntu-24.04` 中操作，ESP-IDF 安装在 `/opt/esp-idf`。进入本目录对应 WSL 路径：
 
 ```bash
-cd /mnt/f/WORK/AI硬件/passport-os-current
+cd /path/to/passport-os
 ```
 
 **macOS / Linux / WSL**：进入仓库根目录：

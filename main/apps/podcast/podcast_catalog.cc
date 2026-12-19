@@ -1,6 +1,7 @@
 #include "podcast_catalog.h"
 #include "apps/radio/radio_json_stream.h"
 #include "apps/radio/radio_player.h"
+#include "zh_tw_match.h"
 #include "cJSON.h"
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
@@ -227,7 +228,7 @@ unsigned theme_index() {
 
 const char *recommended_theme_name() {
     static constexpr const char *kThemes[]{
-        "访谈", "科技", "故事", "商业", "电影", "历史", "科学", "读书"
+        "訪談", "科技", "故事", "商業", "電影", "歷史", "科學", "讀書"
     };
     return kThemes[theme_index()];
 }
@@ -345,8 +346,8 @@ unsigned match_book(const ProgramList &list, const char *query) {
     unsigned best = list.count;
     for (unsigned i = 0; i < list.count; ++i) {
         const auto &item = list.items[i];
-        if (!strcasecmp(item.title, query)) return i;
-        if (strcasestr(item.title, query) && (best == list.count || item.plays > list.items[best].plays)) best = i;
+        if (zh_tw_equal(item.title, query)) return i;
+        if (zh_tw_contains(item.title, query) && (best == list.count || item.plays > list.items[best].plays)) best = i;
     }
     return best;
 }
@@ -358,9 +359,9 @@ unsigned match_program(const ProgramList &list, const char *query) {
     unsigned partial_count = 0;
     for (unsigned i = 0; i < list.count; ++i) {
         const auto &item = list.items[i];
-        if (!strcasecmp(item.title, query)) {
+        if (zh_tw_equal(item.title, query)) {
             if (exact == list.count || item.plays > list.items[exact].plays) exact = i;
-        } else if (strcasestr(item.title, query)) {
+        } else if (zh_tw_contains(item.title, query)) {
             partial = i;
             ++partial_count;
         }

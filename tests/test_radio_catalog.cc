@@ -35,11 +35,11 @@ extern "C" esp_http_client_handle_t esp_http_client_init(const esp_http_client_c
     client->fail = fail_all || (fail_first && client->url.find("de1.") != std::string::npos);
     if (client->url.find("ip-api") != std::string::npos || client->url.find("ipwho") != std::string::npos) {
         ++ip_requests;
-        client->body = "{\"status\":\"success\",\"countryCode\":\"CN\",\"regionName\":\"Guangdong\",\"city\":\""+ip_city+"\"}";
+        client->body = "{\"status\":\"success\",\"countryCode\":\"TW\",\"regionName\":\"Northern Taiwan\",\"city\":\""+ip_city+"\"}";
     } else {
         queries.push_back(client->url);
-        if (client->url.find("name=广东") != std::string::npos) client->body = province_fixture;
-        else if (client->url.find("name=中国之声") != std::string::npos ||
+        if (client->url.find("name=北部") != std::string::npos) client->body = province_fixture;
+        else if (client->url.find("name=中國之聲") != std::string::npos ||
                  client->url.find("name=经济之声") != std::string::npos) client->body = station_search_fixture;
         else if (client->url.find("state=") != std::string::npos) client->body = state_fixture;
         else client->body = city_fixture;
@@ -72,67 +72,74 @@ std::string station(const std::string &name,const std::string &url,const std::st
 }
 void reset() {
     assert(live_http==0);queries.clear();ip_requests=0;fail_dns=fail_first=fail_all=stopped=stop_on_read=fake_dns=false;
-    ip_city="Zhuhai";city_fixture="[]";province_fixture="[]";state_fixture="[]";station_search_fixture="[]";
+    ip_city="Taoyuan";city_fixture="[]";province_fixture="[]";state_fixture="[]";station_search_fixture="[]";
 }
 void unique(const RadioStation *s,std::size_t n) {
     for(std::size_t i=0;i<n;++i)for(std::size_t j=i+1;j<n;++j)assert(std::strcmp(s[i].url,s[j].url));
 }
 int main(int argc,char **argv) {
     RadioStation stations[8] = {};RadioLocation preferred={},location={};
-    std::strcpy(preferred.city,"珠海");std::strcpy(preferred.region,"广东");
+    std::strcpy(preferred.city,"桃園");std::strcpy(preferred.region,"北部");std::strcpy(preferred.search_city,"桃園");std::strcpy(preferred.country_code,"TW");
+    for (const char *place : {"臺北市","台北市","新北市","基隆","新竹市","新竹縣","嘉義市","嘉義縣","澎湖","金門","馬祖","連江縣","北部","離島"})
+        assert(radio_catalog_known_place(place));
+    assert(!radio_catalog_known_place("北京"));
+    assert(!radio_catalog_known_place("廣東"));
     reset();
-    city_fixture="["+station("珠海交通875","http://local/stream",",\"hls\":false,\"lastcheckok\":true")+","+
-                      station("珠海先锋951","http://local/2.mp3")+"]";
+    city_fixture="["+station("桃園交通875","http://local/stream",",\"hls\":false,\"lastcheckok\":true")+","+
+                      station("桃園先鋒951","http://local/2.mp3")+"]";
     province_fixture="[";
-    for(int i=0;i<8;++i)province_fixture+=(i?",":"")+station("广东省内"+std::to_string(i),"http://province/"+std::to_string(i));
+    for(int i=0;i<8;++i)province_fixture+=(i?",":"")+station("北部地區"+std::to_string(i),"http://province/"+std::to_string(i));
     province_fixture+="]";
     auto n=radio_catalog_discover_location(preferred,stations,8,&location,cancel);
     assert(n==8&&ip_requests==0&&queries.size()==2);
-    assert(!std::strcmp(stations[0].name,"珠海交通875")&&stations[0].frequency_decihz==875);
-    assert(std::strstr(stations[0].description,"当地")&&std::strstr(stations[2].description,"省内"));unique(stations,n);
+    assert(!std::strcmp(stations[0].name,"桃園交通875")&&stations[0].frequency_decihz==875);
+    assert(std::strstr(stations[0].description,"當地")&&std::strstr(stations[2].description,"地區"));unique(stations,n);
 
     // Voice handover stops after finding its target; browsing still tops up.
-    // A missing named station must keep looking in the province directory.
+    // A missing named station must keep looking in the Taiwan-region directory.
     queries.clear();
     n=radio_catalog_discover_location(preferred,stations,8,&location,cancel,"");
-    assert(n==8&&queries.size()==1&&!std::strcmp(stations[0].name,"珠海交通875"));
+    assert(n==2&&queries.size()==1&&!std::strcmp(stations[0].name,"桃園交通875"));
     queries.clear();
     n=radio_catalog_discover_location(preferred,stations,8,&location,cancel,"交通");
-    assert(n==8&&queries.size()==1);
+    assert(n==2&&queries.size()==1);
     queries.clear();
-    n=radio_catalog_discover_location(preferred,stations,8,&location,cancel,"广东省内");
+    n=radio_catalog_discover_location(preferred,stations,8,&location,cancel,"北部地區");
     assert(n==8&&queries.size()==2);
 
     reset();
     station_search_fixture="[]";
-    n=radio_catalog_search_station("中国之声",stations,8,&location,cancel);
-    assert(n==1&&!std::strcmp(stations[0].name,"中国之声")&&std::strstr(stations[0].url,"wxzgzs"));
+    n=radio_catalog_search_station("中國之聲",stations,8,&location,cancel);
+    assert(n==0&&!std::strcmp(location.country_code,"TW"));  // no non-Taiwan preset
     reset();
-    station_search_fixture="["+station("经济之声北京","http://search/economy")+"]";
+    station_search_fixture="["+station("经济之声台北","http://search/economy")+"]";
     n=radio_catalog_search_station("经济之声",stations,8,&location,cancel);
-    assert(n==1&&!std::strcmp(stations[0].name,"经济之声北京")&&std::strstr(stations[0].description,"名称搜索"));
+    assert(n==1&&!std::strcmp(stations[0].name,"经济之声台北")&&std::strstr(stations[0].description,"名稱搜尋"));
 
     reset();
     city_fixture="["+station("一台","http://unique/live")+"]";
-    province_fixture="["+station("重复","http://unique/live")+","+station("省台","http://province/live")+"]";
+    province_fixture="["+station("重複","http://unique/live")+","+station("地區台","http://province/live")+"]";
     n=radio_catalog_discover_location(preferred,stations,8,&location,cancel);
-    assert(n==8&&queries.size()==3&&!std::strcmp(stations[2].name,"中国之声") && std::strstr(stations[2].url,"/wxzgzs/"));unique(stations,n);
+    assert(n==2&&queries.size()==3&&!std::strcmp(stations[1].name,"地區台"));unique(stations,n);
 
-    reset();ip_city="Jiangmen";city_fixture="["+station("江门电台","http://jm/live")+"]";
+    reset();ip_city="Taoyuan";city_fixture="["+station("桃園電台","http://ty/live")+"]";
     n=radio_catalog_discover(stations,8,&location,cancel);
-    assert(n==7&&ip_requests==1&&!std::strcmp(location.city,"江门"));
-    assert(queries[0].find("name=江门")!=std::string::npos);
+    assert(n==1&&ip_requests==1&&!std::strcmp(location.city,"桃園市")&&!std::strcmp(location.country_code,"TW"));
+    assert(queries[0].find("name=桃園")!=std::string::npos&&queries[0].find("countrycode=TW")!=std::string::npos);
+    reset();ip_city="Zhuhai";city_fixture="["+station("台北電台","http://tp/live")+"]";
+    n=radio_catalog_discover(stations,8,&location,cancel);
+    assert(n==1&&!std::strcmp(location.city,"臺北市")&&queries[0].find("name=台北")!=std::string::npos);
 
     reset();fail_dns=true;fail_first=true;city_fixture="["+station("恢复","http://ok/live")+"]";
     n=radio_catalog_discover_location(preferred,stations,8,&location,cancel);
-    assert(n==7&&queries[0].find("de1.")!=std::string::npos&&queries[1].find("fi1.")!=std::string::npos);
+    assert(n==1&&queries[0].find("de1.")!=std::string::npos&&queries[1].find("fi1.")!=std::string::npos);
 
     reset();fake_dns=true;city_fixture="["+station("代理网络","http://proxy/live")+"]";
     n=radio_catalog_discover_location(preferred,stations,8,&location,cancel);
-    assert(n==7&&queries[0].find("de1.")!=std::string::npos);
+    assert(n==1&&queries[0].find("de1.")!=std::string::npos);
 
     reset();fail_all=true;
-    n=radio_catalog_discover_location(preferred,stations,8,&location,cancel);assert(n==6);unique(stations,n);
+    n=radio_catalog_discover_location(preferred,stations,8,&location,cancel);assert(n==0);unique(stations,n);
     reset();stop_on_read=true;city_fixture="["+station("取消","http://cancel/live")+"]";
     assert(radio_catalog_discover_location(preferred,stations,8,&location,cancel)==0&&live_http==0);
     auto old_queries=queries.size();assert(radio_catalog_discover_location(preferred,stations,8,&location,cancel)==0&&queries.size()==old_queries);
@@ -145,7 +152,7 @@ int main(int argc,char **argv) {
         station("长URL",std::string("http://url/")+std::string(300,'X'))+","+
         station("有效无后缀","http://valid/live")+"]";
     n=radio_catalog_discover_location(preferred,stations,8,&location,cancel);
-    assert(n==7&&!std::strcmp(stations[0].name,"有效无后缀")&&live_http==0);
+    assert(n==1&&!std::strcmp(stations[0].name,"有效无后缀")&&live_http==0);
 
     char object[32];RadioJsonStream parser(object,sizeof(object));std::vector<std::string> objects;
     std::string body="[{\"a\":\"}\\\"{\",\"b\":{}},{\"large\":\""+std::string(100,'x')+"\"},{\"last\":1}]";
@@ -159,10 +166,10 @@ int main(int argc,char **argv) {
         city_fixture.assign(std::istreambuf_iterator<char>(local),{});
         province_fixture.assign(std::istreambuf_iterator<char>(province),{});
         n=radio_catalog_discover_location(preferred,stations,8,&location,cancel);
-        assert(n==8&&std::strstr(stations[0].name,"珠海")&&std::strstr(stations[1].name,"珠海"));
+        assert(n==8&&std::strstr(stations[0].name,"桃園")&&std::strstr(stations[1].name,"桃園"));
         unique(stations,n);
-        std::puts("Live directory fixtures through production parser: 2 Zhuhai + 6 province stations");
+        std::puts("Live directory fixtures through production parser: 2 Taoyuan + 6 region stations");
         for(std::size_t i=0;i<n;++i)std::printf("%zu: %s | %s\n",i+1,stations[i].name,stations[i].description);
     }
-    std::puts("Radio: shared city, IP translation, sparse top-up/dedup, mirror failover, cancellation, MP3 metadata and bounded streamed JSON: PASS");
+    std::puts("Radio: Taiwan 22 known places, IP translation/fallback, sparse top-up/dedup, mirror failover, cancellation, MP3 metadata and bounded streamed JSON: PASS");
 }

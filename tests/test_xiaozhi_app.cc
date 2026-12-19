@@ -98,7 +98,7 @@ int main() {
     const Event hello{EvType::HelloOk,State::Idle,{}};
     session_allocation_ok=false;handle_proto_event(hello);
     assert(!s_session_ready && s_audio_recovery_required && s_reconnect_at_ms>mock_time);
-    on_state_changed(proto().GetState());assert(status=="音频内存不足，自动重试");
+    on_state_changed(proto().GetState());assert(status=="音訊記憶體不足，自動重試");
     do_start_listen();assert(record_starts==1);
     session_allocation_ok=true;connected(false);handle_proto_event(hello);
     assert(s_session_ready);
@@ -117,7 +117,7 @@ int main() {
     s_cfg_valid=true;s_cfg_fetched_ms=mock_time;s_cfg_url="wss://mock";
     audio_init_ok=false;do_connect();
     assert(!s_audio_ready && !s_session_ready);
-    assert(status=="音频启动失败，自动重试" && s_reconnect_at_ms>mock_time);
+    assert(status=="音訊啟動失敗，自動重試" && s_reconnect_at_ms>mock_time);
     audio_init_ok=true;mock_time=s_reconnect_at_ms+1;tick();
     Cmd retry;assert(xQueueReceive(s_cmd_q,&retry,0));assert(retry==Cmd::Connect);
     handle_cmd(retry);assert(s_audio_ready && s_connect_pending && proto().IsConnected());
@@ -180,11 +180,11 @@ int main() {
         proto().SetState(State::Disconnected);
         const int starts=connection_starts,recs=record_starts;
         handle_proto_event(Event{EvType::Disconnected,State::Disconnected,{}});
-        assert(s_standby==Standby::Idle && status=="待命 · 确定说话");
+        assert(s_standby==Standby::Idle && status=="待命 · 確定說話");
         assert(!proto().HasClient() && s_reconnect_at_ms==0 && !s_session_ready);
         handle_proto_event(Event{EvType::SocketError,State::Error,{}});
         assert(s_standby==Standby::Idle && s_reconnect_at_ms==0 && s_connect_failures==0);
-        on_state_changed(State::Disconnected);assert(status=="待命 · 确定说话");
+        on_state_changed(State::Disconnected);assert(status=="待命 · 確定說話");
         for(int i=0;i<200;++i){mock_time+=60000;tick();}
         Cmd none{};assert(xQueueReceive(s_cmd_q,&none,0)!=pdTRUE && connection_starts==starts);
         s_cfg_valid=true;s_cfg_fetched_ms=mock_time;s_cfg_url="wss://mock";
@@ -195,12 +195,12 @@ int main() {
         // A drop in the middle of a reply says so and still waits for the user.
         proto().SetState(State::Speaking);on_state_changed(State::Speaking);socket_alive=false;
         handle_proto_event(Event{EvType::SocketError,State::Error,{}});
-        assert(s_standby==Standby::Interrupted && status=="连接中断 · 确定重连");
+        assert(s_standby==Standby::Interrupted && status=="連線中斷 · 確定重新連線");
         assert(s_reconnect_at_ms==0 && !proto().HasClient());
         // A failure before hello is a connection attempt and keeps the backoff.
         do_connect();assert(s_standby==Standby::Off && s_connect_pending && !s_session_ready);
         handle_proto_event(Event{EvType::SocketError,State::Error,{}});
-        assert(status=="无法连接服务器" && s_reconnect_at_ms>mock_time && s_connect_failures==1);
+        assert(status=="無法連線伺服器" && s_reconnect_at_ms>mock_time && s_connect_failures==1);
         assert(s_standby==Standby::Off);
         // An OK pressed just before an established session closes is not swallowed.
         connected(true);proto().SetState(State::Idle);on_state_changed(State::Idle);
@@ -386,7 +386,7 @@ int main() {
     assert(xiaozhi_app_prepare_stop());
     // Failed startup remains a usable retry page, rather than a frozen old UI.
     s_ctl_task=nullptr;s_app_active=false;mock_task_fail=true;
-    xiaozhi_app_start();assert(s_start_failed&&!s_control_running&&status=="启动失败，请重试");
+    xiaozhi_app_start();assert(s_start_failed&&!s_control_running&&status=="啟動失敗，請重試");
     mock_task_fail=false;xiaozhi_app_on_key(BSP_BTN_OK,BTN_EVT_CLICK,0);
     assert(!s_start_failed&&s_control_running&&s_app_active);
     s_control_running=false;s_app_active=false;s_ctl_task=nullptr;mock_pending_task=nullptr;
