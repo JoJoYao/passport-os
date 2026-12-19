@@ -732,7 +732,7 @@ void update_footer_label() {
         footer_set("Open-Meteo/CAMS 估算", &buddy_font_16, kPhos);
         return;
     }
-    footer_set("上名片 · 下詳情 · 確定開啟應用程式", &buddy_font_16, kPhosDim);
+    footer_set("上名片 · 下詳情 · 確定開啟", &buddy_font_16, kPhosDim);
 }
 
 void apply_profile(const home_profile_t *prof) {
@@ -828,7 +828,7 @@ void create_ui() {
     s_portrait_ph = make_label(zone, &buddy_font_16, kPhosDim, LV_TEXT_ALIGN_CENTER);
     lv_obj_set_width(s_portrait_ph, 92);
     lv_obj_align(s_portrait_ph, LV_ALIGN_CENTER, 0, 0);
-    lv_label_set_text(s_portrait_ph, "大頭貼未設定");
+    lv_label_set_text(s_portrait_ph, "未設定頭像");
 
     s_lbl_name = make_label(s_screen, &buddy_font_16, kPhos, LV_TEXT_ALIGN_LEFT);
     lv_obj_set_style_text_letter_space(s_lbl_name, UI_LS_BODY, 0);
